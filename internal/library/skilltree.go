@@ -165,7 +165,7 @@ func fetchSkillFiles(src Source, name string) (string, error) {
 	}
 	tmp, err := os.MkdirTemp("", skillTemp)
 	if err != nil {
-		return "", err
+		return "", roomErr(err, src.Repo)
 	}
 	place := func(p string) (string, bool) {
 		dst := filepath.Join(tmp, filepath.FromSlash(p))
@@ -178,7 +178,7 @@ func fetchSkillFiles(src Source, name string) (string, error) {
 			if dst, ok := place(e.Path); ok {
 				if err := os.MkdirAll(dst, 0o755); err != nil {
 					os.RemoveAll(tmp)
-					return "", err
+					return "", roomErr(err, src.Repo)
 				}
 			}
 		}
@@ -210,7 +210,7 @@ func fetchSkillFiles(src Source, name string) (string, error) {
 	close(errs)
 	if err := <-errs; err != nil {
 		os.RemoveAll(tmp)
-		return "", err
+		return "", roomErr(err, src.Repo)
 	}
 	if len(left) > 0 {
 		leftOut.Lock()
@@ -307,7 +307,7 @@ func fetchBlob(c *http.Client, src Source, path, sha, dst string, exec bool) err
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	out, err := createOut(dst, mode)
 	if err != nil {
 		return err
 	}

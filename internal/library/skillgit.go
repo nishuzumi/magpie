@@ -269,6 +269,10 @@ func gitError(src Source, msg string) error {
 	said := gitSaid(msg)
 	host := gitHost(src.Repo)
 	switch {
+	case strings.Contains(low, "no space left on device") || strings.Contains(low, "out of diskspace"):
+		// git runs in a folder in the temp dir (fetchGit), under LC_ALL=C;
+		// "Out of diskspace" is git's own word for an index it can't write
+		return tempFull(src.Repo)
 	case strings.Contains(low, "xcrun: error") || strings.Contains(low, "invalid active developer path") || strings.Contains(low, "no developer tools were found"):
 		return errors.New("installing from a git repository runs git, and git isn't installed here: install Apple's command line tools (xcode-select --install) and try again")
 	case strings.Contains(low, "host key verification failed"):
@@ -340,7 +344,7 @@ func fetchGit(src Source) (string, error) {
 	env := gitEnv(git)
 	tmp, err := os.MkdirTemp("", skillTemp)
 	if err != nil {
-		return "", err
+		return "", roomErr(err, src.Repo)
 	}
 	fail := func(err error) (string, error) {
 		os.RemoveAll(tmp)
