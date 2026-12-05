@@ -11,12 +11,13 @@ window.panelCompact = kept("panelCompact", false);
 window.panelCard = (q, first) => (panelCompact ? compactCard(q, first) : panelQuotaCard(q, first));
 
 // compactToggle is the foot's pill that turns it on and off, kept for the
-// next time the panel opens
+// next time the panel opens. It names the view showing, Minimal or
+// Detailed, and its hover tells what a click switches to (zyh6036 on X: a
+// pill shaded darker when on didn't say which view it was)
 window.compactToggle = () => {
-  const b = el("button", "pq-more pq-compact", t("Minimal"));
+  const b = el("button", "pq-more pq-compact", t(panelCompact ? "Minimal" : "Detailed"));
   b.type = "button";
-  b.title = t("Show each window on one line");
-  b.setAttribute("aria-pressed", String(panelCompact));
+  b.title = t(panelCompact ? "Switch to Detailed: each card in full" : "Switch to Minimal: each window on one line");
   b.onclick = () => {
     panelCompact = !panelCompact;
     keep("panelCompact", panelCompact);
