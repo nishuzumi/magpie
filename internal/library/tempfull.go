@@ -35,7 +35,7 @@ func outOfRoom(err error) bool {
 func tempFull(repo string) error {
 	v := "TMPDIR"
 	if runtime.GOOS == "windows" {
-		v = "TEMP"
+		v = "TMP and TEMP" // GetTempPath reads TMP first, then TEMP
 	}
 	return fmt.Errorf("the temp folder %s ran out of space fetching %s (a repository's files can take up to %s there): free some space in it, or start magpie with %s set to a folder with more room, and try again",
 		os.TempDir(), repo, mb(maxFetch), v)

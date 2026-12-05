@@ -263,15 +263,29 @@ func runGit(ctx context.Context, git string, env []string, dir string, src Sourc
 	return nil, gitError(src, stderr.String())
 }
 
+// gitDiskFull is whether git's message says it found its own disk full: git
+// runs in a folder in the temp dir (fetchGit), under LC_ALL=C, and "Out of
+// diskspace" is git's own word for an index it can't write. A line the
+// server passed on ("remote: …") is the server's disk, not this one's.
+func gitDiskFull(msg string) bool {
+	for _, l := range strings.Split(strings.ToLower(msg), "\n") {
+		if l = strings.TrimSpace(l); strings.HasPrefix(l, "remote:") {
+			continue
+		}
+		if strings.Contains(l, "no space left on device") || strings.Contains(l, "out of diskspace") {
+			return true
+		}
+	}
+	return false
+}
+
 // gitError says what git's message means for the user.
 func gitError(src Source, msg string) error {
 	low := strings.ToLower(msg)
 	said := gitSaid(msg)
 	host := gitHost(src.Repo)
 	switch {
-	case strings.Contains(low, "no space left on device") || strings.Contains(low, "out of diskspace"):
-		// git runs in a folder in the temp dir (fetchGit), under LC_ALL=C;
-		// "Out of diskspace" is git's own word for an index it can't write
+	case gitDiskFull(msg):
 		return tempFull(src.Repo)
 	case strings.Contains(low, "xcrun: error") || strings.Contains(low, "invalid active developer path") || strings.Contains(low, "no developer tools were found"):
 		return errors.New("installing from a git repository runs git, and git isn't installed here: install Apple's command line tools (xcode-select --install) and try again")

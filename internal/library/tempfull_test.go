@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -97,5 +98,23 @@ func TestGitTempFolderFull(t *testing.T) {
 		"fatal: write error: No space left on device\nfatal: fetch-pack: invalid index-pack output\n",
 	} {
 		saysTempFull(t, msg, gitError(src, msg))
+	}
+	// the server's own disk full, passed on, is not this temp folder
+	msg := "remote: fatal: write error: No space left on device\nfatal: early EOF\n"
+	if err := gitError(src, msg); strings.Contains(err.Error(), "temp folder") {
+		t.Errorf("%q said as %q", msg, err)
+	}
+}
+
+// On Windows the temp folder is TMP's before TEMP's (GetTempPath), so
+// setting TEMP alone moves nothing: the advice names both.
+func TestTempFullNamesTheVariable(t *testing.T) {
+	msg := tempFull("o/r").Error()
+	want := "TMPDIR"
+	if runtime.GOOS == "windows" {
+		want = "TMP and TEMP"
+	}
+	if !strings.Contains(msg, want) {
+		t.Errorf("%q doesn't name %s", msg, want)
 	}
 }
