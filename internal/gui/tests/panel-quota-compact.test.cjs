@@ -1,6 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // The tray panel's Allowances tab in Minimal (Axel Burks on Discord): off
-// until the foot's pill turns it on, kept across a reload, and then each
+// until the foot's pill turns it on (the pill names the view showing,
+// Minimal or Detailed, and its hover the other), kept across a reload, and then each
 // account is a card with its name and one line a window the account has
 // (its name and span, a meter with the window's time gone by on it, the
 // share and when it resets), the meters of a card in one column, no rings
@@ -17,11 +18,11 @@ const { chromium, webkit } = require("playwright");
 const assets = process.env.MAGPIE_QUOTA_ASSETS || path.resolve(__dirname, "../assets");
 const iso = (n) => new Date(n).toISOString();
 const words = {
-  en: { minimal: "Minimal", h: "in 2h", d: "in 3d", label: "Refresh this card" },
-  zh: { minimal: "极简", h: "2 小时后", d: "3 天后", label: "刷新这张卡片" },
-  "zh-TW": { minimal: "極簡", h: "2 小時後", d: "3 天后", label: "重新整理這張卡片" },
-  ja: { minimal: "シンプル", h: "2 時間後", d: "3 日後", label: "このカードを更新" },
-  de: { minimal: "Minimal", h: "in 2 Std.", d: "in 3 T.", label: "Diese Karte aktualisieren" },
+  en: { minimal: "Minimal", detailed: "Detailed", toMinimal: "Switch to Minimal: each window on one line", toDetailed: "Switch to Detailed: each card in full", h: "in 2h", d: "in 3d", label: "Refresh this card" },
+  zh: { minimal: "极简", detailed: "详细", toMinimal: "切换到极简：每个额度窗口一行显示", toDetailed: "切换到详细：显示完整卡片", h: "2 小时后", d: "3 天后", label: "刷新这张卡片" },
+  "zh-TW": { minimal: "極簡", detailed: "詳細", toMinimal: "切換到極簡：每個額度時段一行顯示", toDetailed: "切換到詳細：顯示完整卡片", h: "2 小時後", d: "3 天后", label: "重新整理這張卡片" },
+  ja: { minimal: "シンプル", detailed: "詳細", toMinimal: "シンプルに切り替え：各ウィンドウを1行で表示", toDetailed: "詳細に切り替え：カードをすべて表示", h: "2 時間後", d: "3 日後", label: "このカードを更新" },
+  de: { minimal: "Minimal", detailed: "Detailliert", toMinimal: "Zu Minimal wechseln: jedes Zeitfenster in einer Zeile", toDetailed: "Zu Detailliert wechseln: jede Karte vollständig", h: "in 2 Std.", d: "in 3 T.", label: "Diese Karte aktualisieren" },
 };
 function fixtures() {
   const now = Date.now(), H = 3600000;
@@ -111,14 +112,16 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const { page, data, errors } = await open(t, engine, lang, width);
         const pill = page.locator("#panelQuota .pq-foot .pq-compact");
         await pill.waitFor();
-        // off: the cards in full, as before
-        assert.equal(await pill.textContent(), w.minimal);
-        assert.equal(await pill.getAttribute("aria-pressed"), "false");
+        // off: the cards in full, as before; the pill names the view
+        // showing and its hover what a click switches to (zyh6036 on X)
+        assert.equal(await pill.textContent(), w.detailed);
+        assert.equal(await pill.getAttribute("title"), w.toMinimal);
         assert.equal(await page.locator(".pq-compact-card").count(), 0, "off by default");
         assert.ok(await page.locator(`${CLAUDE} .pq-dial`).count() > 0, "off, the card has its rings");
 
         await pill.click();
-        assert.equal(await pill.getAttribute("aria-pressed"), "true");
+        assert.equal(await pill.textContent(), w.minimal);
+        assert.equal(await pill.getAttribute("title"), w.toDetailed);
         assert.ok(await pill.evaluate((b) => b === document.activeElement), "the pill keeps the focus through the redraw");
         await page.locator(`${CLAUDE}.pq-compact-card`).waitFor();
         assert.equal(await page.locator("#panelQuota .pq-dial, #panelQuota .pq-rings").count(), 0, "no rings");
@@ -175,8 +178,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await page.evaluate(() => localStorage.getItem("magpie.panelCompact")), "true");
         await page.reload();
         await page.locator(`${CLAUDE}.pq-compact-card`).waitFor();
+        assert.equal(await pill.textContent(), w.minimal, "kept, it still names Minimal");
         await page.locator("#panelQuota .pq-compact").click();
         await page.locator(`${CLAUDE} .pq-dial`).first().waitFor();
+        assert.equal(await pill.textContent(), w.detailed);
+        assert.equal(await pill.getAttribute("title"), w.toMinimal);
         assert.equal(await page.locator(".pq-compact-card").count(), 0);
         assert.equal(await page.evaluate(() => localStorage.getItem("magpie.panelCompact")), "false");
         assert.deepEqual(errors, []);
