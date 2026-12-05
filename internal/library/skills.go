@@ -1309,7 +1309,7 @@ func fetchWhole(src Source, name string) (string, error) {
 	}
 	tmp, err := os.MkdirTemp("", skillTemp)
 	if err != nil {
-		return "", err
+		return "", roomErr(err, src.Repo)
 	}
 	if err := untar(resp.Body, tmp); err != nil {
 		os.RemoveAll(tmp)
@@ -1324,7 +1324,7 @@ func fetchWhole(src Source, name string) (string, error) {
 			tooBig.add(src)
 			return fetchSkillFiles(src, name)
 		}
-		return "", err
+		return "", roomErr(err, src.Repo)
 	}
 	return tmp, nil
 }
@@ -1375,7 +1375,7 @@ func untar(r io.Reader, dst string) error {
 			if h.Mode&0o111 != 0 {
 				mode = 0o755
 			}
-			f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+			f, err := createOut(p, mode)
 			if err != nil {
 				return err
 			}
