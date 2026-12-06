@@ -3,6 +3,7 @@ package usageapi
 import (
 	"strings"
 
+	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -17,11 +18,14 @@ type modelNames struct {
 	// any is the name every provider naming the model gives it, for the
 	// split by model alone; a model they name apart isn't in it
 	any map[string]string
+	// ids is Model IDs as names: the user wants every model by its id, so
+	// the catalog's name isn't put in for one the providers don't name
+	ids bool
 }
 
 func newModelNames() modelNames {
 	at := provider.ShownNames()
-	n := modelNames{at: at, any: map[string]string{}}
+	n := modelNames{at: at, any: map[string]string{}, ids: provider.HeldSettings().IDNames}
 	apart := map[string]bool{}
 	for ref, name := range at {
 		_, model, _ := strings.Cut(ref, "/")
@@ -36,12 +40,27 @@ func newModelNames() modelNames {
 	return n
 }
 
-// of is provider pid's model's name, "" for one called by its id.
+// of is provider pid's model's name, "" for one called by its id. A model
+// that provider doesn't name (a call from Claude Code's or Codex's own
+// session has no provider of magpie's, and a list may give a model by its
+// id alone) is named as models.dev names it, claude-mythos-5-2 Claude
+// Mythos 5.2, gpt-6.2-sol GPT-6.2 Sol, as every provider that lists it does.
 func (n modelNames) of(pid, model string) string {
-	if pid == "" || model == "" {
+	if model == "" {
 		return ""
 	}
-	return n.at[pid+"/"+model]
+	if pid != "" {
+		if name := n.at[pid+"/"+model]; name != "" {
+			return name
+		}
+	}
+	if n.ids {
+		return ""
+	}
+	if name := catalog.NameOf(model); name != model {
+		return name
+	}
+	return ""
 }
 
 // or is of, or model itself.

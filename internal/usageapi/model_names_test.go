@@ -2,6 +2,7 @@ package usageapi
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -150,5 +151,56 @@ func TestUsageNamesFollowModelIDsAsNames(t *testing.T) {
 		if g.Model == "jmodel" && g.Name == "Step-5" {
 			t.Errorf("overview names jmodel %q under Model IDs as names", g.Name)
 		}
+	}
+}
+
+// TestUsageNamesCallsOfNoProviderAsModelsDevDoes: a call from an agent's
+// own session (Claude Code's, Codex's) has no provider of magpie's, and a
+// model a provider lists by its id alone has no name there: the Requests
+// page read them as claude-mythos-5-1 where models.dev, and so the
+// Providers page of every provider that lists it, says Claude Mythos 5.1
+// (shangyuan0818 on X). Model IDs as names still shows the id.
+func TestUsageNamesCallsOfNoProviderAsModelsDevDoes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Cleanup(catalog.Reset)
+	for src, dst := range map[string]string{
+		"../catalog/testdata/models.dev-2026-10-27-claude.json":         catalog.CachePath(),
+		"../catalog/testdata/models.dev-labs-2026-10-27-anthropic.json": catalog.LabsPath(),
+	} {
+		b, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.MkdirAll(filepath.Dir(dst), 0o755)
+		if err := os.WriteFile(dst, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	catalog.Reset()
+	read := func() string {
+		usage.Append(usage.Record{Time: time.Now().Add(-time.Minute), Agent: "claude", Model: "claude-mythos-5-1", Requested: "claude-mythos-5-1", Served: "claude-mythos-5-1", Status: 200, Input: 10, Output: 500})
+		b, _ := json.Marshal(LedgerPage(usage.All, usage.Filter{}, 0, 100))
+		var got struct {
+			Rows []struct {
+				ModelName string `json:"model_name"`
+			} `json:"rows"`
+		}
+		if err := json.Unmarshal(b, &got); err != nil || len(got.Rows) == 0 {
+			t.Fatalf("%v, %s", err, b)
+		}
+		return got.Rows[0].ModelName
+	}
+	if got := read(); got != "Claude Mythos 5.1" {
+		t.Errorf("named %q, want Claude Mythos 5.1", got)
+	}
+	if err := settings.Edit(func(s *settings.Settings) error { s.IDNames = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got != "" {
+		t.Errorf("under Model IDs as names: named %q, want the id", got)
 	}
 }
