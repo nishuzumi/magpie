@@ -27,7 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/lazyre"
 )
 
-var hexSHA = lazyre.New(`^[0-9a-f]{7,40}$`)
+var hexSHA = lazyre.New(`^[0-9a-f]{7,64}$`)
 
 // refFixed is whether a git spec names the exact commit to install
 // (#<commit>): nothing is resolved for one, so no cache is fetched for it
@@ -176,7 +176,7 @@ func GitCommit(spec string) string {
 	}
 	// else bun.lock's: "<name>": ["<name>@<resolved>#<sha>", …]
 	if b, err := os.ReadFile(filepath.Join(Dir(), "bun.lock")); err == nil {
-		re := regexp.MustCompile(`"` + regexp.QuoteMeta(name) + `":\s*\["` + regexp.QuoteMeta(name) + `@[^"#]*#([0-9a-f]{7,40})"`)
+		re := regexp.MustCompile(`"` + regexp.QuoteMeta(name) + `":\s*\["` + regexp.QuoteMeta(name) + `@[^"#]*#([0-9a-f]{7,64})"`)
 		if m := re.FindSubmatch(b); m != nil {
 			return string(m[1])
 		}
