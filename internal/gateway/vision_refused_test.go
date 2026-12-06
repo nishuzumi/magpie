@@ -23,6 +23,7 @@ const deepseekImageRefusal = `{"error":{"message":"Failed to deserialize the JSO
 type sightUp struct {
 	mu     sync.Mutex
 	blind  bool
+	saying string // the 400's body; DeepSeek's when empty
 	bodies []string
 }
 
@@ -34,7 +35,7 @@ func (u *sightUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if u.blind && strings.Contains(string(body), "image_url") {
 		w.WriteHeader(400)
-		io.WriteString(w, deepseekImageRefusal)
+		io.WriteString(w, u.refusal())
 		return
 	}
 	if strings.Contains(string(body), `"stream":true`) {
@@ -196,4 +197,11 @@ func TestImageRefused(t *testing.T) {
 	if imageRefused(429, []byte(deepseekImageRefusal)) || imageRefused(500, []byte(deepseekImageRefusal)) {
 		t.Error("a 429 or 500 read as an image refused")
 	}
+}
+
+func (u *sightUp) refusal() string {
+	if u.saying != "" {
+		return u.saying
+	}
+	return deepseekImageRefusal
 }
