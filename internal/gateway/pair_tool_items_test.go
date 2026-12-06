@@ -184,3 +184,19 @@ func TestTranslatedToResponsesKeepsAPairedExchange(t *testing.T) {
 		t.Fatalf("%d outputs for a paired exchange: %s", outputs, f.got)
 	}
 }
+
+// A ChatGPT account's request with a call no result answers is mended too:
+// the backend answers 400 "No tool output found for function call" to the
+// history a compaction plugin left, and every retry.
+func TestChatGPTAccountLoneCallIsAnswered(t *testing.T) {
+	body := []byte(`{"model":"m","input":[{"type":"function_call","call_id":"call_lone","name":"echo","arguments":"{}"},{"type":"function_call_output","output":"standalone"}]}`)
+	p := provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex"}}
+	in := inputOf(t, mendResponsesTools(p, body))
+	// the answer goes at the end of the run; the standalone output stays as sent
+	if len(in) != 3 || in[2]["call_id"] != "call_lone" || in[2]["type"] != "function_call_output" {
+		t.Fatalf("lone call not answered: %v", in)
+	}
+	if _, has := in[1]["call_id"]; has {
+		t.Fatalf("standalone output was rewritten: %v", in[1])
+	}
+}

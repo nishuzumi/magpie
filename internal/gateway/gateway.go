@@ -6985,6 +6985,20 @@ func sinceStart(before, d time.Duration) int64 {
 	return (before + d).Milliseconds()
 }
 
+// mendResponsesTools makes a Responses request's tool exchange legal for p.
+// Native ChatGPT accounts accept standalone tool outputs themselves, but
+// not a call left with no result (a compaction plugin cut it out): the
+// backend answers every request 400 "No tool output found for function
+// call", and a retry sends the same history again.
+func mendResponsesTools(p provider.Provider, body []byte) []byte {
+	if p.Account != nil && p.Account.Agent == "codex" {
+		return pairToolItems(body)
+	}
+	body = joinToolRuns(body)
+	body = orphanedToolOutputs(body)
+	return pairToolItems(body)
+}
+
 // attempt sends a request to one provider. call.To stays empty when the
 // provider has no endpoint to send it to.
 func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, model string, body []byte, call *Call) (int, string) {
@@ -7006,10 +7020,8 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		body = namelessItemsOut(body)
 	}
 	// Native ChatGPT accounts accept standalone tool outputs themselves.
-	if from == provider.Responses && (p.Account == nil || p.Account.Agent != "codex") {
-		body = joinToolRuns(body)
-		body = orphanedToolOutputs(body)
-		body = pairToolItems(body)
+	if from == provider.Responses {
+		body = mendResponsesTools(p, body)
 	}
 	if from == provider.Chat {
 		// a call kept with an empty id, which a strict upstream turns
