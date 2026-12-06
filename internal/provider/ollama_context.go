@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -75,6 +76,21 @@ func ollamaWindow(b []byte) (window int, fromModelfile bool) {
 	return 0, false
 }
 
+// ollamaVision reads a /api/show reply's "capabilities": a model that lists
+// "vision" takes images. Ollama's /v1/models lists none, and a name models.dev
+// doesn't know (an imported qwen3-vl tag, a Modelfile's own name) would
+// otherwise be taken for a text model. Not listing it says nothing: older
+// servers list no capabilities at all.
+func ollamaVision(b []byte) bool {
+	var r struct {
+		Capabilities []string `json:"capabilities"`
+	}
+	if json.Unmarshal(b, &r) != nil {
+		return false
+	}
+	return slices.Contains(r.Capabilities, "vision")
+}
+
 // withOllamaWindows gives the models of a local Ollama list the window each
 // runs with, asked of its /api/show. A model whose show fails is left as
 // the list had it. Nothing is written for one whose list already said a
@@ -90,14 +106,21 @@ func (p Provider) withOllamaWindows(ctx context.Context, base string, ms []catal
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, ollamaShowEach)
 	for i := range out {
-		if out[i].Context > 0 {
+		if out[i].Context > 0 && out[i].ImageInput != nil {
 			continue
 		}
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			n, set := p.ollamaShow(ctx, root, out[i].ID)
+			n, set, sees := p.ollamaShow(ctx, root, out[i].ID)
+			if sees && out[i].ImageInput == nil {
+				yes := true
+				out[i].Images, out[i].ImageInput = true, &yes
+			}
+			if out[i].Context > 0 {
+				return
+			}
 			// a name that says its window ("qwen-3.8-27b-128k") is heard over
 			// the architecture's maximum, which is only the fallback, but
 			// not over a num_ctx the Modelfile sets (maohy915 on X)
@@ -117,24 +140,25 @@ func (p Provider) withOllamaWindows(ctx context.Context, base string, ms []catal
 	return out
 }
 
-func (p Provider) ollamaShow(ctx context.Context, root, model string) (window int, fromModelfile bool) {
+func (p Provider) ollamaShow(ctx context.Context, root, model string) (window int, fromModelfile, vision bool) {
 	body, _ := json.Marshal(map[string]string{"model": model, "name": model})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, root+"/api/show", bytes.NewReader(body))
 	if err != nil {
-		return 0, false
+		return 0, false, false
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if err := p.Sign(ctx, req, Chat, body); err != nil {
-		return 0, false
+		return 0, false, false
 	}
 	res, err := Keyed(http.DefaultClient).Do(req)
 	if err != nil {
-		return 0, false
+		return 0, false, false
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if res.StatusCode != http.StatusOK {
-		return 0, false
+		return 0, false, false
 	}
-	return ollamaWindow(b)
+	w, set := ollamaWindow(b)
+	return w, set, ollamaVision(b)
 }
