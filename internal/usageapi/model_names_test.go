@@ -188,9 +188,16 @@ func TestUsageNamesCallsOfNoProviderAsModelsDevDoes(t *testing.T) {
 			Rows []struct {
 				ModelName string `json:"model_name"`
 			} `json:"rows"`
+			By     map[string][]struct{ ID, Name string } `json:"by"`
+			Speeds []struct{ Model, Name string }         `json:"speeds"`
 		}
 		if err := json.Unmarshal(b, &got); err != nil || len(got.Rows) == 0 {
 			t.Fatalf("%v, %s", err, b)
+		}
+		for _, s := range got.By["model"] {
+			if s.Name != got.Rows[0].ModelName && got.Rows[0].ModelName != "" {
+				t.Errorf("split by model names %s %q, the row %q", s.ID, s.Name, got.Rows[0].ModelName)
+			}
 		}
 		return got.Rows[0].ModelName
 	}

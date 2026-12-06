@@ -63,6 +63,15 @@ func (n modelNames) of(pid, model string) string {
 	return ""
 }
 
+// anyOf is the name every provider naming the model gives it, else the
+// one models.dev gives it, "" for none.
+func (n modelNames) anyOf(model string) string {
+	if name := n.any[model]; name != "" {
+		return name
+	}
+	return n.of("", model)
+}
+
 // or is of, or model itself.
 func (n modelNames) or(pid, model string) string {
 	if name := n.of(pid, model); name != "" {

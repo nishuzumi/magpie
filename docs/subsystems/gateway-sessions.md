@@ -291,7 +291,7 @@ cells and a request's details show the id on hover. A model the provider
 doesn't name, or a call with no provider of magpie's (Claude Code's or Codex's
 own session), is named as models.dev names it (`catalog.NameOf`: claude-mythos-5-2
 Claude Mythos 5.2, gpt-6.2-sol GPT-6.2 Sol; shangyuan0818 on X), unless Model
-IDs as names is on. A model the user turned
+IDs as names is on, in the split by model and the speeds by model too. A model the user turned
 off isn't in the catalog and is read by its id. Under Model IDs as names
 the Providers page names a model by its id, so `ShownNames` keeps only the
 names the user gave (#8645). The TUI's usage table still lists `provider/model` ids.
