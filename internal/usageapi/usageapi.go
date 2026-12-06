@@ -563,7 +563,7 @@ func ledgerOf(p usage.Period, f usage.Filter, offset int, l usage.RequestPage) L
 				case "model":
 					// as the Providers page names it, when every provider
 					// naming it gives it one name
-					ls.Name = cmp.Or(models.any[s.ID], s.ID)
+					ls.Name = cmp.Or(models.anyOf(s.ID), s.ID)
 				case "provider":
 					a := which(s.ID)
 					ls.Name, ls.Icon = a.Name, a.Icon
@@ -602,7 +602,7 @@ func ledgerOf(p usage.Period, f usage.Filter, offset int, l usage.RequestPage) L
 		if pub != nil {
 			name = pub(name)
 		}
-		name = cmp.Or(models.any[s.Model], name)
+		name = cmp.Or(models.anyOf(s.Model), name)
 		out.Speeds = append(out.Speeds, ModelSpeed{ModelSpeed: s, Name: name})
 	}
 	out.ProviderSpeeds = []ProviderSpeed{}
