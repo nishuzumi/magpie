@@ -2,6 +2,8 @@ package plugin
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -203,5 +205,30 @@ func TestGitSource(t *testing.T) {
 	defer func() { githubAPI = api }()
 	if sha, err := remoteHead(context.Background(), "github:yuweihao17/codearts#9BF77F96F2"); err != nil || sha != "9bf77f96f2" {
 		t.Fatalf("pinned: %q %v", sha, err)
+	}
+}
+
+// A SHA-256 repository's commits are 64 hex characters long: GitHub's
+// answer is a commit, not "no commit" (#9159), and a 64-character ref names
+// an exact commit as a 40-character one does.
+func TestGitHeadOfASHA256Repository(t *testing.T) {
+	sha := "be590a09a38e4dfe0a645c6c74b9eb389852c06c45aa8cd1d3b61a898f171ce6"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[{"sha":"` + sha + `"}]`))
+	}))
+	defer srv.Close()
+	api := githubAPI
+	githubAPI = srv.URL
+	defer func() { githubAPI = api }()
+
+	got, err := githubHead(context.Background(), "o/r", "")
+	if err != nil || got != sha {
+		t.Fatalf("githubHead = %q, %v; want %q", got, err, sha)
+	}
+	if !refFixed("github:o/r#" + sha) {
+		t.Errorf("a 64-character commit is not taken as a pinned commit")
+	}
+	if refFixed("github:o/r#" + sha + "0") {
+		t.Errorf("65 characters are no commit")
 	}
 }
