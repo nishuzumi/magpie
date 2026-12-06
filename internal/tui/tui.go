@@ -739,7 +739,23 @@ func (p *picker) refilter() {
 }
 
 // score ranks prefix < substring < subsequence < note match; lower is better.
+// A query of several words matches when every word does, in the id or the note.
 func score(value, note, q string) (int, bool) {
+	if words := strings.Fields(q); len(words) > 1 {
+		worst := 0
+		for _, w := range words {
+			s, ok := score1(value, note, w)
+			if !ok {
+				return 0, false
+			}
+			worst = max(worst, s)
+		}
+		return worst, true
+	}
+	return score1(value, note, q)
+}
+
+func score1(value, note, q string) (int, bool) {
 	if strings.HasPrefix(value, q) {
 		return 0, true
 	}

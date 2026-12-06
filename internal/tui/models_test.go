@@ -205,3 +205,15 @@ func (modelsTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"openai":{"id":"openai","models":{}}}`)), Request: r}, nil
 }
+
+func TestScoreMultiWordQuery(t *testing.T) {
+	v, n := "magpie/mistral/zai-glm-5-3", "glm 5.3 · mistral"
+	for _, q := range []string{"mistral glm", "glm mistral", "mistral  5.3"} {
+		if _, ok := score(v, n, q); !ok {
+			t.Errorf("%q should match", q)
+		}
+	}
+	if _, ok := score(v, n, "mistral xyz"); ok {
+		t.Error("a word that matches nothing must reject")
+	}
+}
