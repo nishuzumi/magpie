@@ -2762,6 +2762,14 @@ type FoundSkill struct {
 	// nested are the agents whose entry for it is under a category, and
 	// where (hermesNested); the others have it at their folder's top
 	nested map[string]string
+	places []foundPlace // every folder looked in (linkedElsewhere)
+}
+
+// foundPlace is a folder foundSkills looks in: an agent's skills folder,
+// ~/.agents/skills (no agent) or the library's own (lib).
+type foundPlace struct {
+	dir, agent string
+	lib        bool
 }
 
 func foundSkills(l *Library) []FoundSkill {
@@ -2770,16 +2778,12 @@ func foundSkills(l *Library) []FoundSkill {
 	// the library's own folder first, for what it holds that the library
 	// doesn't list, then the shared folder, so a skill there is the row the
 	// agents' links to it join
-	type place struct {
-		dir, agent string
-		lib        bool
-	}
-	places := []place{{dir: skillsDir(), lib: true}, {dir: sharedSkillsDir()}}
+	places := []foundPlace{{dir: skillsDir(), lib: true}, {dir: sharedSkillsDir()}}
 	for _, t := range Targets() {
 		// Claude Desktop's are its own, built in or made there, kept in its
 		// manifest: one brought in would leave it a link it can't read from
 		if t.Skills != "" && !t.indexed() {
-			places = append(places, place{dir: t.Skills, agent: t.Agent.ID})
+			places = append(places, foundPlace{dir: t.Skills, agent: t.Agent.ID})
 		}
 	}
 	// a skill in several agents is compared with the first found, which
@@ -2866,6 +2870,7 @@ func foundSkills(l *Library) []FoundSkill {
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	res := []FoundSkill{}
 	for _, f := range out {
+		f.places = places
 		res = append(res, *f)
 	}
 	return res
@@ -2972,6 +2977,9 @@ func importSkill(l *Library, found []FoundSkill, name string) error {
 		return fmt.Errorf("the library has a skill called %s already", name)
 	}
 	f := found[i]
+	if err := f.linkedElsewhere(); err != nil {
+		return err
+	}
 	if err := f.roomAtTop(); err != nil {
 		return err
 	}

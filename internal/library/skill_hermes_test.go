@@ -1,9 +1,12 @@
 package library
 
 import (
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -213,5 +216,160 @@ func TestHermesProfileCategorySkill(t *testing.T) {
 	ok(t)(RemoveSkill("rollback"))
 	if read(t, filepath.Join(made, "SKILL.md")) == "" {
 		t.Error("not put back")
+	}
+}
+
+// onDisk is every file, folder and link under dir, with what each holds.
+func onDisk(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.Type()&fs.ModeSymlink != 0:
+			to, err := os.Readlink(p)
+			out[p] = "-> " + to
+			return err
+		case d.IsDir():
+			out[p] = "dir"
+		default:
+			out[p] = read(t, p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func linkAt(t *testing.T, to, at string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(to, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A link from elsewhere to a skill Hermes keeps under a category: brought
+// in, Hermes would go on reading it there, ticked or not, so Import and
+// Take over refuse it before anything is touched.
+func TestHermesCategorySkillLinkedElsewhere(t *testing.T) {
+	for name, at := range map[string]string{
+		"Claude Code":      ".claude/skills/mine",
+		"~/.agents/skills": ".agents/skills/mine",
+		"another name":     ".claude/skills/alias",
+		// Hermes's own folder is found first, then the link
+		"another profile": ".hermes/profiles/work/skills/mine",
+		"under its own":   ".hermes/skills/writing/mine-too",
+	} {
+		for _, how := range []string{"import", "take over"} {
+			t.Run(name+" "+how, func(t *testing.T) {
+				h, dir := hermesSkills(t)
+				write(t, filepath.Join(h, ".hermes/profiles/work/config.yaml"), "model:\n  default: x\n")
+				made, link := filepath.Join(dir, "devops/mine"), filepath.Join(h, at)
+				skill(t, made, "mine", "Mine")
+				linkAt(t, made, link)
+				before := onDisk(t, h)
+				var err error
+				if how == "import" {
+					_, err = ImportSkill("mine")
+				} else {
+					_, err = TakeOverSkills([]string{"mine"})
+				}
+				if err == nil || !strings.Contains(err.Error(), link+" links to "+made) || !strings.Contains(err.Error(), "Remove") {
+					t.Fatalf("error: %v", err)
+				}
+				if after := onDisk(t, h); !maps.Equal(before, after) {
+					for p := range maps.Keys(before) {
+						if before[p] != after[p] {
+							t.Errorf("changed or gone: %s", p)
+						}
+					}
+					for p := range maps.Keys(after) {
+						if _, ok := before[p]; !ok {
+							t.Errorf("new: %s", p)
+						}
+					}
+				}
+				// with the link gone it comes in
+				if err := os.Remove(link); err != nil {
+					t.Fatal(err)
+				}
+				ok(t)(ImportSkill("mine"))
+				ok(t)(RemoveSkill("mine"))
+				if read(t, filepath.Join(made, "SKILL.md")) == "" {
+					t.Error("not put back")
+				}
+			})
+		}
+	}
+}
+
+// One refused leaves the others of the same Import or Take over to go in.
+func TestHermesCategorySkillLinkedElsewhereInABatch(t *testing.T) {
+	for _, how := range []string{"import", "take over"} {
+		t.Run(how, func(t *testing.T) {
+			h, dir := hermesSkills(t)
+			mine, other := filepath.Join(dir, "devops/mine"), filepath.Join(dir, "devops/other")
+			skill(t, mine, "mine", "Mine")
+			skill(t, other, "other", "Other")
+			claude, shared := filepath.Join(h, ".claude/skills/mine"), filepath.Join(h, ".agents/skills/mine")
+			linkAt(t, mine, claude)
+			linkAt(t, mine, shared)
+			var res *Result
+			var err error
+			if how == "import" {
+				res, err = ImportSkills([]string{"mine", "other"})
+			} else {
+				res, err = TakeOverSkills([]string{"mine", "other"})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Unimported) != 1 || res.Unimported[0].What != "skill:mine" ||
+				!strings.Contains(res.Unimported[0].Error, claude+" links to") || !strings.Contains(res.Unimported[0].Error, shared+" links to") {
+				t.Errorf("unimported: %+v", res.Unimported)
+			}
+			l, err := load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if l.skill("mine") != nil || l.skill("other") == nil {
+				t.Errorf("library: mine %v, other %v", l.skill("mine") != nil, l.skill("other") != nil)
+			}
+			for _, p := range []string{claude, shared} {
+				if to, err := os.Readlink(p); err != nil || to != mine {
+					t.Errorf("%s: %q %v", p, to, err)
+				}
+			}
+			if fi, err := os.Lstat(mine); err != nil || !fi.IsDir() {
+				t.Errorf("Hermes's folder: %v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, "mine")); !os.IsNotExist(err) {
+				t.Errorf("a second one at the top: %v", err)
+			}
+		})
+	}
+}
+
+// An identical copy under a category is set aside by an import, so a link
+// to that copy bars it too.
+func TestHermesCategoryCopyLinkedElsewhere(t *testing.T) {
+	h, dir := hermesSkills(t)
+	mine, copied := filepath.Join(h, ".claude/skills/notes"), filepath.Join(dir, "writing/notes")
+	skill(t, mine, "notes", "Same")
+	skill(t, copied, "notes", "Same")
+	link := filepath.Join(h, ".codex/skills/jot")
+	linkAt(t, copied, link)
+	before := onDisk(t, h)
+	if _, err := ImportSkill("notes"); err == nil || !strings.Contains(err.Error(), link+" links to "+copied) {
+		t.Fatalf("error: %v", err)
+	}
+	if !maps.Equal(before, onDisk(t, h)) {
+		t.Error("something changed")
 	}
 }

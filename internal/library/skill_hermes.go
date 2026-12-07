@@ -138,6 +138,64 @@ func (f *FoundSkill) entry(t *Target) string {
 	return filepath.Join(t.Skills, f.Name)
 }
 
+// linkedElsewhere refuses to bring in a skill under a Hermes category that
+// a link leads to, in another agent's folder, ~/.agents/skills or anywhere
+// else looked in. Linked to where it is, Hermes would go on reading it
+// there, ticked or not, and be given a second one at the top; moved, the
+// link would lead to nothing. It is asked before anything is touched.
+func (f *FoundSkill) linkedElsewhere() error {
+	underCategory := func(dir string) bool {
+		return slices.ContainsFunc(f.places, func(pl foundPlace) bool {
+			if !isHermes(pl.agent) {
+				return false
+			}
+			root := realDir(pl.dir)
+			rel, err := filepath.Rel(root, dir)
+			return err == nil && within(dir, root) && strings.ContainsRune(rel, filepath.Separator)
+		})
+	}
+	// the folders under a category the import would move or link to: the
+	// skill's, and an identical copy's, which it sets aside
+	dirs := []string{f.real}
+	for _, id := range f.Copies {
+		if p := f.nested[id]; p != "" && !linked(p) {
+			dirs = append(dirs, realDir(p))
+		}
+	}
+	dirs = slices.DeleteFunc(dirs, func(d string) bool { return !underCategory(d) })
+	if len(dirs) == 0 {
+		return nil
+	}
+	var links []string
+	seen := map[string]bool{} // two agents can share a folder
+	for _, pl := range f.places {
+		var ps []string
+		es, _ := os.ReadDir(pl.dir)
+		for _, e := range es {
+			ps = append(ps, filepath.Join(pl.dir, e.Name()))
+		}
+		if isHermes(pl.agent) {
+			ps = append(ps, hermesNested(pl.dir)...)
+		}
+		for _, p := range ps {
+			if !linked(p) {
+				continue
+			}
+			to := realDir(p)
+			at := filepath.Join(realDir(filepath.Dir(p)), filepath.Base(p))
+			if seen[at] || !slices.ContainsFunc(dirs, func(d string) bool { return samePlace(d, to) }) {
+				continue
+			}
+			seen[at] = true
+			links = append(links, p+" links to "+to)
+		}
+	}
+	if len(links) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s can't be brought in while Hermes keeps it under a category and it is linked from elsewhere: %s. Remove the link, then import it again", f.Name, strings.Join(links, "; "))
+}
+
 // roomAtTop refuses to bring in a skill an agent keeps under a category
 // when something else is at the top of its skills folder by that name (a
 // category called as the skill is): the library gives the agent its skill
