@@ -3043,6 +3043,11 @@ func importSkill(l *Library, found []FoundSkill, name string) error {
 	for _, id := range f.Agents { // links to what was moved, or to the folder elsewhere
 		if t := targetByID(id); t != nil {
 			p := f.entry(t)
+			// Goose's folder is ~/.agents/skills: the user's entry there
+			// is not its own to be taken away
+			if f.Shared != "" && realBelow(filepath.Dir(p)) == realDir(sharedSkillsDir()) {
+				continue
+			}
 			if linked(p) {
 				os.Remove(p)
 			} else if _, err := os.Lstat(p); err == nil && src == nil && realDir(p) != realDir(skillDir(name)) {
