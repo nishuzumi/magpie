@@ -117,7 +117,7 @@ func TestRescanAsksLatestAgain(t *testing.T) {
 
 // The refresh reads the installed version again, too. A launcher that stays
 // the same file while the program behind it is upgraded (a script that
-// starts agy) kept its old version until magpie restarted.
+// starts agy) kept its old version for up to a day, refresh or not.
 func TestRescanReadsInstalledVersionAgain(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "agy")
 	if err := os.WriteFile(bin, []byte("launcher"), 0o755); err != nil {

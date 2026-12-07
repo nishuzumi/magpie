@@ -22,7 +22,7 @@ func Rescan() {
 	latests.expireAll()
 	wslProbes.expireAll()
 	// and the installed versions: a launcher upgraded behind (the file
-	// itself unchanged) showed the old one until a restart
+	// itself unchanged) kept showing the old one, for up to a day
 	versions.expireAll()
 
 	cursorLocalSeen.Lock()
