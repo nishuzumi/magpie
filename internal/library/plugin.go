@@ -1609,7 +1609,7 @@ func installPlugin(l *Library, pl *plLoaded, dir, input, pick string, agents []s
 		l.Subagents = append(l.Subagents, s)
 		b.Subagents = append(b.Subagents, n)
 	}
-	if len(b.Skills)+len(b.MCP)+len(b.Hooks)+len(b.Subagents)+len(b.Extensions) == 0 {
+	if len(b.Skills)+len(b.MCP)+len(b.Hooks)+len(b.Subagents)+len(b.Extensions)+len(b.Commands) == 0 {
 		os.RemoveAll(pluginDir(pl.name))
 		return nil, errors.New("every part of it clashes with the library's own: " + skipped[len(skipped)-1].Error)
 	}
