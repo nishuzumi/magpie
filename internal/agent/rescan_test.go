@@ -114,3 +114,25 @@ func TestRescanAsksLatestAgain(t *testing.T) {
 		t.Fatalf("a failed ask after the refresh: latest %q, npm asked %d times", got, asks.Load())
 	}
 }
+
+// The refresh reads the installed version again, too. A launcher that stays
+// the same file while the program behind it is upgraded (a script that
+// starts agy) kept its old version until magpie restarted.
+func TestRescanReadsInstalledVersionAgain(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(bin, []byte("launcher"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	said, was := "1.5.19", runVersion
+	runVersion = func(string) string { return said }
+	t.Cleanup(func() { runVersion, versions = was, memo{} })
+
+	if got := installedVersion(bin); got != "1.5.19" {
+		t.Fatalf("version %q", got)
+	}
+	said = "1.5.22" // upgraded behind the launcher
+	Rescan()
+	if got := installedVersion(bin); got != "1.5.22" {
+		t.Fatalf("after the refresh: version %q", got)
+	}
+}

@@ -21,6 +21,9 @@ func Rescan() {
 	// after magpie started showed no update until the memo ran out (#4980)
 	latests.expireAll()
 	wslProbes.expireAll()
+	// and the installed versions: a launcher upgraded behind (the file
+	// itself unchanged) showed the old one until a restart
+	versions.expireAll()
 
 	cursorLocalSeen.Lock()
 	cursorLocalSeen.at = time.Time{}
