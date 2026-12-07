@@ -2759,6 +2759,9 @@ type FoundSkill struct {
 	Library string `json:"library,omitempty"`
 	real    string
 	at      string // the entry in the first agent's folder
+	// nested are the agents whose entry for it is under a category, and
+	// where (hermesNested); the others have it at their folder's top
+	nested map[string]string
 }
 
 func foundSkills(l *Library) []FoundSkill {
@@ -2784,13 +2787,21 @@ func foundSkills(l *Library) []FoundSkill {
 	seen := walked{}
 	for _, pl := range places {
 		es, _ := os.ReadDir(pl.dir)
+		var ps []string
 		for _, e := range es {
-			name := e.Name()
+			ps = append(ps, filepath.Join(pl.dir, e.Name()))
+		}
+		// after the top's, which a name there is
+		top := len(ps)
+		if isHermes(pl.agent) {
+			ps = append(ps, hermesNested(pl.dir)...)
+		}
+		for i, p := range ps {
+			name, nested := filepath.Base(p), i >= top
 			// LiveAgent's own, which it makes again in its folder
 			if pl.agent == "liveagent" && slices.Contains(liveAgentBuiltins, name) {
 				continue
 			}
-			p := filepath.Join(pl.dir, name)
 			// Claude Science's own, which it puts back at each start, and
 			// its plugins' (science.go)
 			if isScience(pl.agent) && scienceOwn(p) {
@@ -2807,6 +2818,10 @@ func foundSkills(l *Library) []FoundSkill {
 			}
 			m, ok := readMeta(p)
 			if !ok {
+				continue
+			}
+			// one by that name in this agent already: the first is its
+			if nested && f != nil && (slices.Contains(f.Agents, pl.agent) || slices.Contains(f.Copies, pl.agent) || slices.Contains(f.Others, pl.agent)) {
 				continue
 			}
 			r := realDir(p)
@@ -2839,6 +2854,12 @@ func foundSkills(l *Library) []FoundSkill {
 				f.Copies = append(f.Copies, pl.agent)
 			default:
 				f.Others = append(f.Others, pl.agent)
+			}
+			if nested {
+				if f.nested == nil {
+					f.nested = map[string]string{}
+				}
+				f.nested[pl.agent] = p
 			}
 		}
 	}
@@ -2951,6 +2972,9 @@ func importSkill(l *Library, found []FoundSkill, name string) error {
 		return fmt.Errorf("the library has a skill called %s already", name)
 	}
 	f := found[i]
+	if err := f.roomAtTop(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(skillsDir(), 0o755); err != nil {
 		return err
 	}
@@ -3007,7 +3031,7 @@ func importSkill(l *Library, found []FoundSkill, name string) error {
 			if t == nil || t.Skills == "" {
 				continue
 			}
-			e := HomeEntry{Agent: id, Path: filepath.Join(t.Skills, name), Copy: slices.Contains(f.Copies, id)}
+			e := HomeEntry{Agent: id, Path: f.entry(t), Copy: slices.Contains(f.Copies, id)}
 			if to, err := os.Readlink(e.Path); err == nil {
 				e.Link = to
 			} else if to, ok := linkTarget(e.Path); ok {
@@ -3018,10 +3042,21 @@ func importSkill(l *Library, found []FoundSkill, name string) error {
 	}
 	for _, id := range f.Agents { // links to what was moved, or to the folder elsewhere
 		if t := targetByID(id); t != nil {
-			p := filepath.Join(t.Skills, name)
+			p := f.entry(t)
 			if linked(p) {
 				os.Remove(p)
 			} else if _, err := os.Lstat(p); err == nil && src == nil && realDir(p) != realDir(skillDir(name)) {
+				setAside(id, p)
+			}
+		}
+	}
+	// a copy under a category isn't where the sync puts the library's and
+	// sets such a copy aside, so it goes here
+	for _, id := range f.Copies {
+		if p := f.nested[id]; p != "" {
+			if linked(p) {
+				os.Remove(p)
+			} else {
 				setAside(id, p)
 			}
 		}
@@ -3178,7 +3213,7 @@ func removeFound(found []FoundSkill, name string, keep bool) error {
 	var es []entry
 	for _, id := range slices.Concat(f.Agents, f.Copies) {
 		if t := targetByID(id); t != nil && t.Skills != "" {
-			es = append(es, entry{id, filepath.Join(t.Skills, name)})
+			es = append(es, entry{id, f.entry(t)})
 		}
 	}
 	if f.Shared != "" {
