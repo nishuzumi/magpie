@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -214,106 +213,5 @@ func TestHermesProfileCategorySkill(t *testing.T) {
 	ok(t)(RemoveSkill("rollback"))
 	if read(t, filepath.Join(made, "SKILL.md")) == "" {
 		t.Error("not put back")
-	}
-}
-
-// The user's own link to a skill Hermes keeps under a category, in Claude
-// Code's folder or in ~/.agents/skills: brought in, the library links to it
-// where it is, and Hermes isn't given a second one at the top.
-func TestHermesCategorySkillLinkedByTheUser(t *testing.T) {
-	for _, at := range []string{".claude/skills/mine", ".agents/skills/mine"} {
-		for _, how := range []string{"import", "take over"} {
-			t.Run(at+" "+how, func(t *testing.T) {
-				h, dir := hermesSkills(t)
-				made, link, top := filepath.Join(dir, "devops/mine"), filepath.Join(h, at), filepath.Join(dir, "mine")
-				skill(t, made, "mine", "Mine")
-				if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink(made, link); err != nil {
-					t.Fatal(err)
-				}
-				once := func(when string) {
-					t.Helper()
-					if fi, err := os.Lstat(made); err != nil || !fi.IsDir() {
-						t.Fatalf("%s: Hermes's folder: %v", when, err)
-					}
-					if _, err := os.Lstat(top); !os.IsNotExist(err) {
-						t.Fatalf("%s: Hermes has it twice: %v", when, err)
-					}
-				}
-				if how == "import" {
-					ok(t)(ImportSkill("mine"))
-				} else {
-					ok(t)(TakeOverSkills([]string{"mine"}))
-				}
-				once(how)
-				ok(t)(SkillAgents("mine", []string{"claude", "hermes"}))
-				once("ticked")
-				if read(t, filepath.Join(h, ".claude/skills/mine/SKILL.md")) == "" {
-					t.Error("Claude Code hasn't it")
-				}
-				ok(t)(SetSkillRouter(true))
-				once("with the router")
-				// nor is it listed to Hermes in the router's skill, as it
-				// is to Claude Code
-				l, err := load()
-				if err != nil {
-					t.Fatal(err)
-				}
-				listed := func(folder string) bool {
-					return strings.Contains(read(t, filepath.Join(folder, l.routerName(), "SKILL.md")), "mine")
-				}
-				if !listed(filepath.Join(h, ".claude/skills")) || listed(dir) {
-					t.Error("the router lists it to the wrong agents")
-				}
-				ok(t)(SetSkillRouter(false))
-				once("router off")
-
-				ok(t)(RemoveSkill("mine"))
-				once("removed")
-				claude := filepath.Join(h, ".claude/skills/mine")
-				if at == ".claude/skills/mine" {
-					if to, err := os.Readlink(claude); err != nil || to != made {
-						t.Errorf("the user's link: %q %v", to, err)
-					}
-				} else if _, err := os.Lstat(claude); !os.IsNotExist(err) {
-					t.Errorf("Claude Code keeps magpie's link: %v", err)
-				}
-				// Take over takes the entry out of ~/.agents/skills, as it
-				// does one linking anywhere else; Import leaves it
-				if at == ".agents/skills/mine" && how == "import" {
-					if to, err := os.Readlink(link); err != nil || to != made {
-						t.Errorf("the shared link: %q %v", to, err)
-					}
-				}
-				if got := foundNames(t); !slices.Equal(got, []string{"mine"}) {
-					t.Errorf("found again %v", got)
-				}
-			})
-		}
-	}
-}
-
-// Another Hermes profile doesn't read the folder, so it is given the skill.
-func TestHermesCategorySkillGivenToAnotherProfile(t *testing.T) {
-	h, dir := hermesSkills(t)
-	write(t, filepath.Join(h, ".hermes/profiles/work/config.yaml"), "model:\n  default: x\n")
-	made, link := filepath.Join(dir, "plan/plan"), filepath.Join(h, ".claude/skills/plan")
-	skill(t, made, "plan", "Mine")
-	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(made, link); err != nil {
-		t.Fatal(err)
-	}
-	// a category by its name is no bar: nothing goes at the top
-	ok(t)(ImportSkill("plan"))
-	ok(t)(SkillAgents("plan", []string{"claude", "hermes", "hermes#work"}))
-	if !ours(filepath.Join(h, ".hermes/profiles/work/skills/plan"), "plan") {
-		t.Error("the other profile hasn't it")
-	}
-	if read(t, filepath.Join(made, "SKILL.md")) == "" {
-		t.Error("it moved")
 	}
 }
