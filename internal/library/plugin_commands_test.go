@@ -114,3 +114,21 @@ func TestPluginSlashCommands(t *testing.T) {
 		t.Errorf("the user's own file went with the plugin: %v", err)
 	}
 }
+
+// A plugin of slash commands alone (commit-commands in Claude Code's
+// official marketplace) installs: it panicked, its commands not counted.
+func TestPluginOfCommandsAlone(t *testing.T) {
+	h := sandbox(t)
+	pluginAgents(t, h)
+	src := filepath.Join(t.TempDir(), "ship")
+	write(t, filepath.Join(src, ".claude-plugin/plugin.json"), `{"name":"ship-tools"}`)
+	write(t, filepath.Join(src, "commands/ship.md"), "Ship it\n")
+
+	ok(t)(InstallPlugins(src, nil, []string{"claude"}))
+	if got := read(t, filepath.Join(h, ".claude/commands/ship-tools/ship.md")); got != "Ship it\n" {
+		t.Errorf("ship.md: %q", got)
+	}
+	if v := View0(t); len(v.Plugins) != 1 || len(v.Skills) != 0 {
+		t.Fatalf("plugins %+v, skills %+v", v.Plugins, v.Skills)
+	}
+}
