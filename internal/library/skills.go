@@ -867,7 +867,9 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 	// the skills the router lists here (skill_router.go): no link of
 	// their own. One the agent finds in ~/.agents/skills anyway isn't
 	// listed, and one it is given its own link of too (alsoOwn) keeps it
-	routed := l.routedFor(t, sharers, cp, func(s *Skill) bool { return inShared(s) || alsoOwn(s) })
+	// nor one Hermes has under a category of its own folder (hermesUnder)
+	underOwn := func(name string) bool { return hermesUnder(t, skillDir(name)) }
+	routed := l.routedFor(t, sharers, cp, func(s *Skill) bool { return inShared(s) || alsoOwn(s) || underOwn(s.Name) })
 	// and the ones the user types still, each by a stub of its own
 	slash := slashFor(t, all, sharers, routed)
 	dropStubs(t, slash, res)
@@ -882,7 +884,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 			mine = append(mine, name)
 			continue
 		}
-		if wanted(s) && !inShared(s) && !routed[name] || !ours(p, name) {
+		if wanted(s) && !inShared(s) && !routed[name] && !underOwn(name) || !ours(p, name) {
 			continue
 		}
 		if err := unlink(p); err != nil {
@@ -912,7 +914,7 @@ func (l *Library) syncSkills(t *Target, res *Result, all []*Target) {
 			}
 			continue
 		}
-		if routed[s.Name] {
+		if routed[s.Name] || underOwn(s.Name) {
 			continue
 		}
 		// in a WSL distro, magpie's one copy there is what the agent's

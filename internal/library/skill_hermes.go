@@ -129,6 +129,29 @@ func hermesManaged(root string) (names, paths map[string]bool, err error) {
 	return names, paths, nil
 }
 
+// hermesUnder is whether the folder dir is a skill under a category of t's
+// Hermes skills folder, which Hermes reads there. A library skill that
+// links to such a folder (the user's own link to it led there) is Hermes's
+// already: one at the top too would be the skill twice.
+func hermesUnder(t *Target, dir string) bool {
+	if !isHermes(t.Agent.ID) || t.Skills == "" {
+		return false
+	}
+	root, r := realDir(t.Skills), realDir(dir)
+	rel, err := filepath.Rel(root, r)
+	if err != nil || !within(r, root) {
+		return false
+	}
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 2 || slices.ContainsFunc(parts, func(p string) bool {
+		return strings.HasPrefix(p, ".") || slices.Contains(hermesNotSkills, p)
+	}) {
+		return false
+	}
+	_, ok := readMeta(r)
+	return ok
+}
+
 // entry is where the agent of t has the found skill: by its name at the top
 // of its skills folder, or under a category in Hermes's.
 func (f *FoundSkill) entry(t *Target) string {
@@ -148,7 +171,9 @@ func (f *FoundSkill) roomAtTop() error {
 			continue
 		}
 		t := targetByID(id)
-		if t == nil {
+		// linked to where it is, it stays under its category and nothing
+		// goes at the top (hermesUnder)
+		if t == nil || f.Link != "" && hermesUnder(t, f.real) {
 			continue
 		}
 		p := filepath.Join(t.Skills, f.Name)
