@@ -176,3 +176,14 @@ func TestOllamaNameWindowOverArchitectureNotModelfile(t *testing.T) {
 		}
 	}
 }
+
+func TestOllamaVisionFromShow(t *testing.T) {
+	if !ollamaVision([]byte(`{"capabilities":["completion","vision","tools"]}`)) {
+		t.Fatal("a model listing vision takes images")
+	}
+	for _, b := range []string{ollamaShowTuned, ollamaShowPlain, `{}`, `not json`} {
+		if ollamaVision([]byte(b)) {
+			t.Fatalf("%s: no vision listed", b)
+		}
+	}
+}
