@@ -2146,10 +2146,12 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 // mimi001234) is one: the member that gave it may take it.
 // One that also says the account is out of quota or credit (quotaWords,
 // creditWords: "请充值") is that, and rests it (#4095).
+// A model turning an image away (imageRefusedWords: catpaw's text-only
+// channel, DeepSeek's unknown variant) is one too: another member may see it.
 func shapeRefused(status int, body []byte) bool {
 	// the words are matched decoded, too (#1669)
 	body = wordsOf(body)
-	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || zhipuImageRefusal.Match(body) || wrongEndpoint(status, body) || upstreamFailedWords.Match(body) || reasoningBackRefused(body) || signatureRefused.Match(body)) &&
+	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || zhipuImageRefusal.Match(body) || imageRefusedWords.Match(body) || wrongEndpoint(status, body) || upstreamFailedWords.Match(body) || reasoningBackRefused(body) || signatureRefused.Match(body)) &&
 		!quotaWords.Match(body) && !creditWords.Match(body) && !unservedWords.Match(body) && !refusedWords.Match(body)
 }
 
@@ -2359,6 +2361,10 @@ func retryable(status int, body []byte) bool {
 		// another provider in the group can still serve the request
 		// (#7774); riskRefused keeps sibling accounts of the same
 		// provider out
+		return true
+	case imageRefused(status, raw):
+		// a model that takes no images (catpaw's text-only channel): another
+		// member, one that sees, may answer
 		return true
 	case imageSizeLimitRefused(status, body):
 		// An upstream image-size cap is specific to this member: a sibling

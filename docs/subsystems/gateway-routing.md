@@ -3485,6 +3485,13 @@ With no describer (Image recognition off, or nothing that sees), going on
 to a candidate whose copy sees is the only way to answer, so that is kept
 on purpose (`TestRefusedImageWithNoDescriberGoesToOneThatSees`).
 
+Such a refusal is also `retryable` and a `shapeRefused` one, so in a group
+it passes to the next member without resting this one and without ending
+the route: catpaw's text-only channel answers an image with "this provider
+cannot take images through the text-only conversation" while its model
+list said nothing of images (`TestCapabilityRefusedImageGoesToNextMember`,
+[`catpaw_image_test.go`](../../internal/gateway/catpaw_image_test.go)).
+
 Covered by `TestPickedModelThatRefusesAnImageIsGivenItDescribed` (direct,
 user group and auto group, over Chat, Responses and Messages) and
 `TestImageRefused`
